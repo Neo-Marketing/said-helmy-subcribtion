@@ -1,0 +1,531 @@
+<!doctype html>
+<!--
+Aqwa Gym — واجهة فرونت إند احترافية (ملف واحد)
+الوصف: نسخة Front-end فقط (HTML/CSS/JS) لنظام "أقوى جيم".
+الوظائف المحاكاة (بعمليات محلية باستخدام localStorage):
+ - إدارة الأعضاء (إضافة / تعديل / حذف)
+ - خطط الاشتراك الافتراضية (شهري، ربع سنوي، سنوي)
+ - تجديد الاشتراك وتحديث تواريخ البدء والانتهاء
+ - توليد Member ID تلقائياً (AQWA-0001)
+ - حجوزات (أضف / عرض)
+ - عرض إشعارات الاشتراكات المنتهية خلال 3 أيام
+ - تصدير بيانات الأعضاء إلى CSV (نسخ احتياطي)
+
+كيفية الاستخدام:
+ 1) احفظ هذا الملف باسم aqwa_frontend.html
+ 2) افتحه في المتصفح (نقرة مزدوجة) لتشغيل التطبيق محليًا دون خادم.
+ 3) البيانات تُحفظ في localStorage للمتصفح — يمكنك تصدير CSV لحفظ نسخة خارجية.
+
+ملاحظة: هذه نسخة Front-end فقط. لربطها بقاعدة بيانات حقيقية وAPIs تحتاج إضافة Back-end (مثال: Python/Flask أو Node.js).
+-->
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>أقوى جيم — إدارة كابتن السيد حلمي</title>
+  <style>
+    :root{
+      --bg:#f6f8fb;
+      --card:#ffffff;
+      --nav:#001f3f; /* navy */
+      --accent:#ff7a00; /* orange */
+      --muted:#6b7280;
+      --success:#16a34a;
+      --danger:#ef4444;
+      --radius:12px;
+      --glass: rgba(255,255,255,0.6);
+      font-family: 'Segoe UI', Tahoma, sans-serif;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;background:linear-gradient(180deg,var(--bg),#eaf2fb);color:#0b1220}
+    .app{max-width:1200px;margin:24px auto;padding:20px}
+    header{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+    .brand{display:flex;align-items:center;gap:12px}
+    .logo{width:56px;height:56px;border-radius:12px;background:linear-gradient(135deg,var(--nav),#123a6e);display:flex;align-items:center;justify-content:center;color:white;font-weight:700;font-size:18px}
+    h1{margin:0;font-size:18px}
+    p.lead{margin:0;color:var(--muted);font-size:13px}
+    .main{display:grid;grid-template-columns:260px 1fr;gap:18px}
+    nav{background:var(--card);padding:12px;border-radius:var(--radius);box-shadow:0 6px 18px rgba(7,17,27,0.06)}
+    .nav-item{display:flex;align-items:center;gap:10px;padding:10px;border-radius:10px;color:#123;cursor:pointer}
+    .nav-item:hover{background:#f3f7fb}
+    .nav-item.active{background:linear-gradient(90deg,var(--nav),#174a80);color:white}
+    .nav-item svg{opacity:.9}
+    section.panel{background:var(--card);padding:16px;border-radius:var(--radius);box-shadow:0 8px 26px rgba(11,18,28,0.06);min-height:420px}
+
+    /* Grid inside content */
+    .grid{display:grid;grid-template-columns:1fr 360px;gap:16px}
+    .card{background:var(--glass);padding:12px;border-radius:10px}
+
+    /* Table */
+    table{width:100%;border-collapse:collapse}
+    th,td{padding:8px;text-align:right;border-bottom:1px solid #eef4fb;font-size:14px}
+    th{background:transparent;color:var(--muted);font-weight:600}
+
+    /* Buttons */
+    .btn{display:inline-block;padding:8px 12px;border-radius:8px;border:none;cursor:pointer;font-weight:600}
+    .btn-primary{background:linear-gradient(90deg,var(--nav),#1b4f86);color:white}
+    .btn-ghost{background:transparent;border:1px solid #d6e4f2}
+    .btn-danger{background:var(--danger);color:white}
+    .small{padding:6px 8px;font-size:13px}
+
+    /* Form */
+    .form-row{display:flex;gap:8px;margin-bottom:8px}
+    label{font-size:13px;color:var(--muted);display:block;margin-bottom:4px}
+    input,select,textarea{width:100%;padding:8px;border-radius:8px;border:1px solid #e6eef9;background:white}
+
+    /* responsive */
+    @media (max-width:900px){.main{grid-template-columns:1fr}.grid{grid-template-columns:1fr}}
+
+    /* chip */
+    .chip{display:inline-block;padding:6px 8px;border-radius:999px;background:#f1f5f9;font-size:13px}
+    .muted{color:var(--muted)}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="brand">
+        <div class="logo">AQ</div>
+        <div>
+          <h1>💪 أقوى جيم – إدارة كابتن السيد حلمي 💪</h1>
+          <p class="lead">لوحة تحكم فرونت إند — محاكاة إدارة الأعضاء والاشتراكات والحجوزات</p>
+        </div>
+      </div>
+      <div style="text-align:left">
+        <button class="btn btn-ghost small" onclick="exportCSV()">تصدير CSV</button>
+        <button class="btn btn-primary small" onclick="resetDemo()">إعادة ضبط (Demo)</button>
+      </div>
+    </header>
+
+    <div class="main">
+      <nav>
+        <div id="navDashboard" class="nav-item active" onclick="switchTab('dashboard')">🏠 لوحة البيانات</div>
+        <div id="navMembers" class="nav-item" onclick="switchTab('members')">👥 إدارة الأعضاء</div>
+        <div id="navSubscriptions" class="nav-item" onclick="switchTab('subscriptions')">📦 الاشتراكات</div>
+        <div id="navBookings" class="nav-item" onclick="switchTab('bookings')">📆 الحجوزات</div>
+        <div id="navStats" class="nav-item" onclick="switchTab('stats')">📊 الإحصاءات</div>
+        <div id="navBackup" class="nav-item" onclick="switchTab('backup')">💾 النسخ الاحتياطي</div>
+      </nav>
+
+      <main>
+        <!-- Dashboard -->
+        <section id="tab-dashboard" class="panel">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+            <h2>لوحة البيانات</h2>
+            <div class="chip" id="upcomingCount">الاشتراكات المنتهية قريبًا: 0</div>
+          </div>
+          <div class="grid">
+            <div>
+              <div class="card">
+                <h3>ملخص سريع</h3>
+                <p class="muted" id="summaryText">جاري تحميل البيانات...</p>
+              </div>
+              <div style="height:12px"></div>
+              <div class="card">
+                <h3>قائمة آخر الأعضاء</h3>
+                <table id="recentMembers"><thead><tr><th>MemberID</th><th>الاسم</th><th>انتهاء</th></tr></thead><tbody></tbody></table>
+              </div>
+            </div>
+            <aside>
+              <div class="card">
+                <h4>إشعارات</h4>
+                <div id="alerts"></div>
+              </div>
+              <div style="height:12px"></div>
+              <div class="card">
+                <h4>إجراءات سريعة</h4>
+                <button class="btn btn-primary" onclick="openTab('members')">إضافة عضو جديد</button>
+              </div>
+            </aside>
+          </div>
+        </section>
+
+        <!-- Members -->
+        <section id="tab-members" class="panel" style="display:none">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+            <h2>إدارة الأعضاء</h2>
+            <div>
+              <input id="searchMember" placeholder="ابحث باسم أو هاتف أو MemberID" style="padding:8px;border-radius:8px;border:1px solid #e6eef9" oninput="renderMembers()">
+            </div>
+          </div>
+
+          <div style="display:flex;gap:12px;margin-bottom:12px">
+            <div style="flex:1;background:transparent;padding:12px;border-radius:10px">
+              <h4>قائمة الأعضاء</h4>
+              <table id="membersTable"><thead><tr><th>MemberID</th><th>الاسم</th><th>الهاتف</th><th>نهاية</th><th>حالة</th><th></th></tr></thead><tbody></tbody></table>
+            </div>
+            <div style="width:360px;background:transparent;padding:12px;border-radius:10px">
+              <h4>أضف / عدّل عضو</h4>
+              <div>
+                <label>الاسم</label>
+                <input id="m_name">
+                <label>الهاتف</label>
+                <input id="m_phone">
+                <label>العنوان</label>
+                <input id="m_address">
+                <label>خطة الاشتراك</label>
+                <select id="m_subscription"></select>
+                <label>تاريخ البداية (YYYY-MM-DD) — اترك فارغ لليوم</label>
+                <input id="m_start">
+                <div style="margin-top:8px;display:flex;gap:8px">
+                  <button class="btn btn-primary" onclick="saveMember()">حفظ</button>
+                  <button class="btn btn-ghost" onclick="clearMemberForm()">إلغاء</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Subscriptions -->
+        <section id="tab-subscriptions" class="panel" style="display:none">
+          <h2>الاشتراكات</h2>
+          <div style="display:flex;gap:12px">
+            <div style="flex:1">
+              <table id="subsTable"><thead><tr><th>الاسم</th><th>مدة (أيام)</th><th>السعر</th></tr></thead><tbody></tbody></table>
+            </div>
+            <div style="width:320px">
+              <h4>أضف خطة جديدة</h4>
+              <label>اسم الخطة</label>
+              <input id="s_name">
+              <label>المدة بالأيام</label>
+              <input id="s_days" type="number">
+              <label>السعر</label>
+              <input id="s_price" type="number">
+              <div style="margin-top:8px">
+                <button class="btn btn-primary" onclick="addSubscription()">إضافة</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Bookings -->
+        <section id="tab-bookings" class="panel" style="display:none">
+          <h2>الحجوزات</h2>
+          <div style="display:flex;gap:12px">
+            <div style="flex:1">
+              <table id="bookingsTable"><thead><tr><th>ID</th><th>MemberID</th><th>تاريخ</th><th>وقت</th><th>كابتن</th><th>نوع</th></tr></thead><tbody></tbody></table>
+            </div>
+            <div style="width:320px">
+              <h4>أضف حجز</h4>
+              <label>MemberID أو هاتف</label>
+              <input id="b_member">
+              <label>تاريخ (YYYY-MM-DD)</label>
+              <input id="b_date">
+              <label>وقت (HH:MM)</label>
+              <input id="b_time">
+              <label>اسم الكابتن</label>
+              <input id="b_coach">
+              <label>نوع الحصة</label>
+              <input id="b_type">
+              <div style="margin-top:8px">
+                <button class="btn btn-primary" onclick="addBookingFromForm()">أضف</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Stats -->
+        <section id="tab-stats" class="panel" style="display:none">
+          <h2>الإحصاءات</h2>
+          <div style="display:flex;gap:12px;align-items:flex-start">
+            <div style="flex:1">
+              <div class="card">
+                <h4>التقرير الشهري (تقريبي)</h4>
+                <label>اختر سنة</label>
+                <input id="r_year" type="number" value="2025">
+                <label>اختر شهر (1-12)</label>
+                <input id="r_month" type="number" value="11">
+                <div style="margin-top:8px"><button class="btn btn-primary" onclick="generateMonthlyReport()">عرض التقرير</button></div>
+                <pre id="reportResult" style="background:#f7fbff;padding:8px;border-radius:8px;margin-top:8px"></pre>
+              </div>
+            </div>
+            <aside style="width:320px">
+              <div class="card">
+                <h4>مقاييس سريعة</h4>
+                <p>إجمالي الأعضاء: <strong id="totalMembers">0</strong></p>
+                <p>أعضاء ساريين: <strong id="activeMembers">0</strong></p>
+                <p>أعضاء منتهيين: <strong id="expiredMembers">0</strong></p>
+              </div>
+            </aside>
+          </div>
+        </section>
+
+        <!-- Backup -->
+        <section id="tab-backup" class="panel" style="display:none">
+          <h2>النسخ الاحتياطي</h2>
+          <p>قم بتصدير بيانات الأعضاء كملف CSV ثم خزّنها خارج المتصفح.</p>
+          <div style="margin-top:8px">
+            <button class="btn btn-primary" onclick="exportCSV()">تصدير CSV</button>
+            <button class="btn btn-ghost" onclick="downloadDemoDB()">تحميل نسخة مُحاكاة (JSON)</button>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <footer style="text-align:center;margin-top:18px;color:var(--muted)">Aqwa Gym • مصمم للتجربة المحلية • لا يعمل بدون باك اند حقيقي</footer>
+  </div>
+
+<script>
+/*
+  JavaScript: منظم لتعريف البيانات الافتراضية، وعمليات CRUD باستخدام localStorage.
+  تم التعليق بالعربية لتسهيل التعديل.
+*/
+
+// مفاتيح localStorage
+const STORAGE_KEYS = {
+  members: 'aqwa_members_v1',
+  subscriptions: 'aqwa_subs_v1',
+  bookings: 'aqwa_bookings_v1'
+};
+
+// تهيئة بيانات افتراضية
+function defaultData(){
+  return {
+    subscriptions: [
+      {id:1, name:'شهري', duration_days:30, price:300},
+      {id:2, name:'ربع سنوي', duration_days:90, price:800},
+      {id:3, name:'سنوي', duration_days:365, price:3000}
+    ],
+    members: [
+      // مثال عضو
+    ],
+    bookings: []
+  }
+}
+
+function loadData(){
+  let subs = JSON.parse(localStorage.getItem(STORAGE_KEYS.subscriptions) || 'null');
+  let members = JSON.parse(localStorage.getItem(STORAGE_KEYS.members) || 'null');
+  let bookings = JSON.parse(localStorage.getItem(STORAGE_KEYS.bookings) || 'null');
+  if(!subs || !members || !bookings){
+    const d = defaultData();
+    localStorage.setItem(STORAGE_KEYS.subscriptions, JSON.stringify(d.subscriptions));
+    localStorage.setItem(STORAGE_KEYS.members, JSON.stringify(d.members));
+    localStorage.setItem(STORAGE_KEYS.bookings, JSON.stringify(d.bookings));
+    return d;
+  }
+  return {subscriptions:subs, members:members, bookings:bookings};
+}
+
+function saveData(obj){
+  localStorage.setItem(STORAGE_KEYS.subscriptions, JSON.stringify(obj.subscriptions));
+  localStorage.setItem(STORAGE_KEYS.members, JSON.stringify(obj.members));
+  localStorage.setItem(STORAGE_KEYS.bookings, JSON.stringify(obj.bookings));
+}
+
+let DB = loadData();
+
+// توليد Member ID فريد
+function generateMemberId(){
+  const count = DB.members.length + 1;
+  return `AQWA-${String(count).padStart(4,'0')}`;
+}
+
+// تحويل تاريخ YYYY-MM-DD إلى كائن تاريخ
+function parseDate(s){
+  try{ return new Date(s + 'T00:00:00'); } catch(e){ return null; }
+}
+
+// إضافة عضو
+function saveMember(){
+  const name = document.getElementById('m_name').value.trim();
+  const phone = document.getElementById('m_phone').value.trim();
+  const address = document.getElementById('m_address').value.trim();
+  const subId = parseInt(document.getElementById('m_subscription').value);
+  const startRaw = document.getElementById('m_start').value.trim();
+  if(!name || !subId){ alert('الرجاء إدخال الاسم واختيار الخطة'); return; }
+  const sub = DB.subscriptions.find(s => s.id === subId);
+  const start = startRaw || (new Date()).toISOString().slice(0,10);
+  const end = new Date(parseDate(start).getTime() + sub.duration_days*24*60*60*1000).toISOString().slice(0,10);
+  const member = {
+    member_id: generateMemberId(),
+    name, phone, address,
+    subscription_id: subId,
+    start_date: start,
+    end_date: end,
+    status: (new Date(end) >= new Date())? 'ساري':'منتهي',
+    created_at: new Date().toISOString()
+  };
+  DB.members.push(member);
+  saveData(DB);
+  clearMemberForm();
+  renderMembers();
+  renderDashboard();
+  alert('تم إضافة العضو برقم: ' + member.member_id);
+}
+
+function clearMemberForm(){
+  document.getElementById('m_name').value='';
+  document.getElementById('m_phone').value='';
+  document.getElementById('m_address').value='';
+  document.getElementById('m_start').value='';
+  document.getElementById('m_subscription').value = DB.subscriptions[0].id;
+}
+
+function renderSubscriptions(){
+  const tbody = document.querySelector('#subsTable tbody'); tbody.innerHTML='';
+  DB.subscriptions.forEach(s => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${s.name}</td><td style="text-align:center">${s.duration_days}</td><td style="text-align:center">${s.price}</td>`;
+    tbody.appendChild(tr);
+  });
+  // populate select
+  const sel = document.getElementById('m_subscription'); sel.innerHTML='';
+  DB.subscriptions.forEach(s=>{ const opt = document.createElement('option'); opt.value=s.id; opt.textContent = s.name + ' — ' + s.duration_days + ' يوم'; sel.appendChild(opt)});
+}
+
+function addSubscription(){
+  const name = document.getElementById('s_name').value.trim();
+  const days = parseInt(document.getElementById('s_days').value);
+  const price = parseFloat(document.getElementById('s_price').value);
+  if(!name || !days || !price){ alert('املأ جميع الحقول'); return; }
+  const id = DB.subscriptions.length ? Math.max(...DB.subscriptions.map(s=>s.id))+1 : 1;
+  DB.subscriptions.push({id,name,duration_days:days,price});
+  saveData(DB); renderSubscriptions();
+  document.getElementById('s_name').value='';document.getElementById('s_days').value='';document.getElementById('s_price').value='';
+}
+
+// عرض الأعضاء
+function renderMembers(){
+  const tbody = document.querySelector('#membersTable tbody'); tbody.innerHTML='';
+  const q = document.getElementById('searchMember').value.trim();
+  const rows = DB.members.filter(m => !q || m.name.includes(q) || (m.phone||'').includes(q) || m.member_id.includes(q));
+  rows.forEach(m=>{
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td style="width:120px">${m.member_id}</td><td>${m.name}</td><td>${m.phone||''}</td><td>${m.end_date}</td><td>${m.status}</td>
+    <td style="text-align:left"><button class='small btn' onclick="editMember('${m.member_id}')">تعديل</button> <button class='small btn' onclick="deleteMember('${m.member_id}')">حذف</button></td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+function editMember(member_id){
+  const m = DB.members.find(x=>x.member_id===member_id);
+  if(!m) return alert('عضو غير موجود');
+  document.getElementById('m_name').value = m.name;
+  document.getElementById('m_phone').value = m.phone;
+  document.getElementById('m_address').value = m.address;
+  document.getElementById('m_subscription').value = m.subscription_id;
+  document.getElementById('m_start').value = m.start_date;
+  // حذف القديم وترك المستخدم يعيد حفظ (ببساطة)
+  DB.members = DB.members.filter(x=>x.member_id!==member_id);
+  saveData(DB); renderMembers();
+}
+
+function deleteMember(member_id){
+  if(!confirm('هل تريد حذف العضو ' + member_id + '؟')) return;
+  DB.members = DB.members.filter(x=>x.member_id!==member_id);
+  saveData(DB); renderMembers(); renderDashboard();
+}
+
+// تجديد الاشتراك — تحديث start_date و end_date
+function renewSubscription(member_id, useToday=true){
+  const m = DB.members.find(x=>x.member_id===member_id);
+  if(!m) return false;
+  const sub = DB.subscriptions.find(s=>s.id===m.subscription_id);
+  const start = useToday ? new Date() : new Date(m.end_date + 'T00:00:00');
+  const end = new Date(start.getTime() + sub.duration_days*24*60*60*1000);
+  m.start_date = start.toISOString().slice(0,10); m.end_date = end.toISOString().slice(0,10); m.status = (new Date(m.end_date) >= new Date())? 'ساري':'منتهي';
+  saveData(DB); renderMembers(); renderDashboard(); return m.end_date;
+}
+
+// الحجوزات
+function addBookingFromForm(){
+  const memberKey = document.getElementById('b_member').value.trim();
+  const date = document.getElementById('b_date').value.trim();
+  const time = document.getElementById('b_time').value.trim();
+  const coach = document.getElementById('b_coach').value.trim();
+  const type = document.getElementById('b_type').value.trim();
+  if(!memberKey || !date){ alert('املأ MemberID/الهاتف والتاريخ'); return; }
+  // العثور على member_id إن أعطى هاتف
+  let member = DB.members.find(m => m.member_id===memberKey || (m.phone && m.phone===memberKey));
+  if(!member) return alert('المشترك غير موجود');
+  const id = DB.bookings.length ? Math.max(...DB.bookings.map(b=>b.id))+1 : 1;
+  DB.bookings.push({id, member_id:member.member_id, date, time, coach, class_type:type, created_at:new Date().toISOString()});
+  saveData(DB); renderBookings(); alert('تمت إضافة الحجز');
+}
+
+function renderBookings(){
+  const tbody = document.querySelector('#bookingsTable tbody'); tbody.innerHTML='';
+  DB.bookings.forEach(b=>{
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${b.id}</td><td>${b.member_id}</td><td>${b.date}</td><td>${b.time}</td><td>${b.coach}</td><td>${b.class_type}</td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+// إشعارات الاشتراكات التي ستنتهي خلال 3 أيام
+function checkUpcoming(){
+  const soon = [];
+  const now = new Date();
+  DB.members.forEach(m=>{
+    if(m.end_date){
+      const end = new Date(m.end_date + 'T00:00:00');
+      const diff = (end - now)/(1000*60*60*24);
+      if(diff >=0 && diff <=3) soon.push(m);
+    }
+  });
+  const alerts = document.getElementById('alerts'); alerts.innerHTML='';
+  if(soon.length){
+    soon.forEach(s=>{ const div = document.createElement('div'); div.innerHTML = `🔔 ${s.member_id} | ${s.name} ينتهي: ${s.end_date}`; alerts.appendChild(div)});
+  } else { alerts.innerHTML = '<div class="muted">لا إشعارات</div>' }
+  document.getElementById('upcomingCount').innerText = 'الاشتراكات المنتهية قريبًا: ' + soon.length;
+}
+
+// Dashboard
+function renderDashboard(){
+  document.getElementById('summaryText').innerText = `عدد الأعضاء: ${DB.members.length} • عدد الخطط: ${DB.subscriptions.length} • عدد الحجوزات: ${DB.bookings.length}`;
+  const tbody = document.querySelector('#recentMembers tbody'); tbody.innerHTML='';
+  DB.members.slice(-6).reverse().forEach(m=>{ const tr=document.createElement('tr'); tr.innerHTML=`<td>${m.member_id}</td><td>${m.name}</td><td>${m.end_date}</td>`; tbody.appendChild(tr); });
+  document.getElementById('totalMembers').innerText = DB.members.length;
+  document.getElementById('activeMembers').innerText = DB.members.filter(m=>m.status==='ساري').length;
+  document.getElementById('expiredMembers').innerText = DB.members.filter(m=>m.status==='منتهي').length;
+  checkUpcoming(); renderMembers(); renderBookings(); renderSubscriptions();
+}
+
+// تبويب
+function switchTab(id){
+  document.querySelectorAll('nav .nav-item').forEach(n=>n.classList.remove('active'));
+  document.querySelectorAll('section.panel').forEach(s=>s.style.display='none');
+  document.getElementById('tab-'+id).style.display='block';
+  document.getElementById('nav'+id.charAt(0).toUpperCase()+id.slice(1)).classList.add('active');
+}
+function openTab(id){ switchTab(id); window.scrollTo({top:0,behavior:'smooth'}); }
+
+// تصدير CSV
+function exportCSV(){
+  if(!DB.members.length){ alert('لا توجد بيانات للتصدير'); return; }
+  const keys = Object.keys(DB.members[0]);
+  const rows = DB.members.map(m => keys.map(k => '"'+String(m[k]||'')+'"').join(','));
+  const csv = [keys.join(','), ...rows].join('\n');
+  const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href=url; a.download = 'aqwa_members_backup.csv'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+}
+
+// تنزيل محاكاة JSON
+function downloadDemoDB(){
+  const data = JSON.stringify(DB, null, 2);
+  const blob = new Blob([data], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href=url; a.download='aqwa_demo_db.json'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+}
+
+// Reset demo (يُعيد القيم الافتراضية)
+function resetDemo(){ if(!confirm('هل تريد إعادة ضبط البيانات إلى الافتراضي؟ ستفقد التغييرات الحالية.')) return; localStorage.removeItem(STORAGE_KEYS.subscriptions); localStorage.removeItem(STORAGE_KEYS.members); localStorage.removeItem(STORAGE_KEYS.bookings); DB = loadData(); renderDashboard(); }
+
+// تقرير شهري تقريبي
+function generateMonthlyReport(){
+  const y = parseInt(document.getElementById('r_year').value);
+  const m = parseInt(document.getElementById('r_month').value);
+  if(!y || !m) return alert('ادخل سنة وشهر صحيحين');
+  const start = new Date(y, m-1, 1); const end = new Date(y, m, 1);
+  const new_members = DB.members.filter(x => new Date(x.created_at) >= start && new Date(x.created_at) < end).length;
+  const renewed = DB.members.filter(x => new Date(x.start_date) >= start && new Date(x.start_date) < end).length;
+  document.getElementById('reportResult').innerText = `السنة: ${y}\nالشهر: ${m}\nاشتراكات جديدة: ${new_members}\nمجددون: ${renewed}`;
+}
+
+// تهيئة الواجهة عند التحميل
+(function init(){ renderDashboard(); })();
+</script>
+</body>
+</html>
